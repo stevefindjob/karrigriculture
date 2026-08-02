@@ -136,9 +136,10 @@ def plant_order_for_macro(macro: str | None, day: int):
     if macro == "EXPAND_BERRY":
         return ("STRAWBERRY", "MELON", "WHEAT")
     if macro == "EXPAND_MELON":
-        return ("MELON", "STRAWBERRY", "WHEAT")
+        return ("MELON", "WHEAT", "STRAWBERRY")
     if macro == "EXPAND_WHEAT":
         return ("WHEAT", "MELON", "STRAWBERRY")
+    # Top open: wheat-heavy then melon; berry after land
     if day <= 4:
         return ("MELON", "WHEAT", "STRAWBERRY")
     if day <= 20:
@@ -319,7 +320,11 @@ def execute_units(obs, plant_order=None):
                 actions[i] = move_or_act(pos, tgt, tiles, reserved)
                 continue
 
-        plant_first = (day == 0 and n_plants < 18) or (day <= 2 and (melons < 8 or wheat_n < 8))
+        plant_first = (
+            ((day == 0 and n_plants < 18) or (day <= 2 and (melons < 8 or wheat_n < 8)))
+            and backlog == 0
+            and not holding_animal
+        )
         if tile is None and hour <= 21 and (not is_live or plant_first):
             for c in plant_order:
                 if seed_budget.get(c, 0) > 0:
@@ -352,7 +357,15 @@ def execute_units(obs, plant_order=None):
 
 
 def build_expansion_market(obs, macro: str | None = None, money_budget: float | None = None):
-    """Hire / land / seed / animal buys aligned with v4 + macro bias."""
+    """Hire / land / seed / animal buys — cadence distilled from top replays.
+
+    Top median-ish targets (from leaderboard episodes):
+      d2: melon~7 wheat~11 cow~3 sheep~1
+      d8: melon~9 berry~4 cow~6 sheep~2
+      d10: berry~11 cow~8 sheep~5, land x2
+      d12: berry~21, land x3
+      d15: berry~37 cow~8 sheep~6
+    """
     player = obs["player"]
     me = obs["farms"][player]
     private = obs["private"]
@@ -379,9 +392,12 @@ def build_expansion_market(obs, macro: str | None = None, money_budget: float | 
     backlog = cows_shed + sheep_shed
     market = []
 
-    if day < 9:
-        target_hands = 6
-    elif day < 11:
+    # Staffing: don't outspend day0 capital before livestock is on board
+    if day == 0:
+        target_hands = 5
+    elif day < 8:
+        target_hands = 7
+    elif day < 12:
         target_hands = 11
     else:
         target_hands = 13
@@ -389,21 +405,22 @@ def build_expansion_market(obs, macro: str | None = None, money_budget: float | 
         target_hands = min(15, target_hands + 2)
     while hires_today < target_hands and len(market) < 7:
         cost = FIB[min(hires_today, len(FIB) - 1)]
-        if money < cost + 15:
+        if money < cost + 20:
             break
         market.append(["HIRE"])
         money -= cost
         hires_today += 1
 
     if day == 0 and hour <= 2:
-        if seeds.get("MELON", 0) < 9 and money >= 80 and len(market) < 10:
-            n = min(9 - seeds.get("MELON", 0), int(money // 80))
+        # Stable open: melon+wheat+4 cows first; sheep after cash recovers
+        if seeds.get("MELON", 0) < 8 and money >= 80 and len(market) < 10:
+            n = min(8 - seeds.get("MELON", 0), int(money // 80))
             if n > 0:
                 market.append(["BUY_SEED", "MELON", n])
                 money -= 80 * n
                 seeds["MELON"] = seeds.get("MELON", 0) + n
-        if seeds.get("WHEAT", 0) < 16 and money >= 10 and len(market) < 10:
-            n = min(16 - seeds.get("WHEAT", 0), int(money // 10))
+        if seeds.get("WHEAT", 0) < 14 and money >= 10 and len(market) < 10:
+            n = min(14 - seeds.get("WHEAT", 0), int(money // 10))
             if n > 0:
                 market.append(["BUY_SEED", "WHEAT", n])
                 money -= 10 * n
@@ -418,58 +435,69 @@ def build_expansion_market(obs, macro: str | None = None, money_budget: float | 
                 money -= 400 * n
                 cows_shed += n
 
-    if 5 <= day <= 22:
+    if 3 <= day <= 22:
+        # Berry wall: slow early, surge after first/second land
         if day < 8:
-            want_b = 8
+            want_b = 4
         elif day < 10:
-            want_b = 20
+            want_b = 12
         elif day < 12:
+            want_b = 22
+        elif day < 15:
             want_b = 38
         else:
-            want_b = 48
+            want_b = 42
         if macro == "EXPAND_BERRY":
-            want_b = min(55, want_b + 6)
+            want_b = min(50, want_b + 4)
         have_b = berries + seeds.get("STRAWBERRY", 0)
         if have_b < want_b and money >= 100 and len(empty) > 0 and len(market) < 10:
-            n = min(want_b - have_b, 12, int(money // 100))
+            n = min(want_b - have_b, 10, int(money // 100))
             if n > 0:
                 market.append(["BUY_SEED", "STRAWBERRY", n])
                 money -= 100 * n
                 seeds["STRAWBERRY"] = seeds.get("STRAWBERRY", 0) + n
 
         if backlog == 0:
-            want_cows = 4 if day < 8 else (5 if day < 12 else 7)
-            want_sheep = 0 if day < 8 else (4 if day < 10 else (6 if day < 14 else 8))
+            # Livestock: cows to ~6 by d8, ~8 by d10; sheep ramp with land
+            if day < 5:
+                want_cows, want_sheep = 4, 1
+            elif day < 8:
+                want_cows, want_sheep = 6, 2
+            elif day < 10:
+                want_cows, want_sheep = 8, 5
+            else:
+                want_cows, want_sheep = 8, 6
             if macro == "EXPAND_COW":
                 want_cows += 1
             if macro == "EXPAND_SHEEP":
                 want_sheep += 1
-            if cows_board < want_cows and money >= 500 and len(empty) + len(empty_pasture) > 1 and len(market) < 10:
+            if cows_board < want_cows and money >= 450 and len(empty) + len(empty_pasture) > 1 and len(market) < 10:
                 market.append(["BUY_ANIMAL", "COW", 1])
                 money -= 400
-            if sheep_board < want_sheep and money >= 600 and len(empty) + len(empty_pasture) > 1 and len(market) < 10:
+            if sheep_board < want_sheep and money >= 550 and len(empty) + len(empty_pasture) > 1 and len(market) < 10:
                 market.append(["BUY_ANIMAL", "SHEEP", 1])
                 money -= 500
 
-        melon_cap = 14
+        melon_cap = 10
         if macro == "EXPAND_MELON":
-            melon_cap = 18
+            melon_cap = 14
         if day <= 12 and melons + seeds.get("MELON", 0) < melon_cap and money >= 160 and len(market) < 10:
-            n = min(3, int(money // 80))
+            n = min(2, int(money // 80))
             if n > 0:
                 market.append(["BUY_SEED", "MELON", n])
                 money -= 80 * n
 
+    # Land earlier: tops often at 2 by d10 and 3 by d12
     land_bias = macro == "BUY_LAND"
-    if unlocked == 1 and day >= (7 if land_bias else 8) and money >= 1150 and len(market) < 10:
-        if len(empty) <= 8 or money >= 2000 or berries + seeds.get("STRAWBERRY", 0) >= 6 or land_bias:
+    if unlocked == 1 and day >= 7 and money >= 1100 and len(market) < 10:
+        if len(empty) <= 10 or money >= 1800 or berries + seeds.get("STRAWBERRY", 0) >= 3 or land_bias:
             market.append(["BUY_LAND"])
             money -= 1000
-    if unlocked == 2 and day >= (9 if land_bias else 10) and money >= 2200 and len(market) < 10:
-        if len(empty) <= 10 or berries >= 15 or money >= 3500 or land_bias:
+    if unlocked == 2 and day >= 9 and money >= 2100 and len(market) < 10:
+        if len(empty) <= 12 or berries >= 8 or money >= 3000 or land_bias:
             market.append(["BUY_LAND"])
             money -= 2000
-    if unlocked == 3 and day >= 14 and money >= 5000 and len(market) < 10:
+    if unlocked == 3 and day >= 11 and money >= 4200 and len(market) < 10:
         market.append(["BUY_LAND"])
         money -= 4000
 
@@ -477,5 +505,17 @@ def build_expansion_market(obs, macro: str | None = None, money_budget: float | 
         n = min(4, max(1, int(money // 10) // 3))
         market.append(["BUY_SEED", "WHEAT", n])
         money -= 10 * n
+
+    # Feed buffer from market product when livestock present
+    n_animals = cows_board + sheep_board + animal_counts.get("GOOSE", 0)
+    need_wheat = max(n_animals + 2, 8 if day == 0 else n_animals + 2)
+    have_w = int(shed.get("WHEAT", 0))
+    if have_w < need_wheat and (n_animals > 0 or cows_shed or sheep_shed or day == 0) and len(market) < 10:
+        prices = obs.get("market", {}).get("prices", {})
+        wp = float(prices.get("WHEAT", 25))
+        buy_n = need_wheat - have_w
+        if money > wp * buy_n + 40:
+            market.append(["BUY_PRODUCT", "WHEAT", buy_n])
+            money -= wp * buy_n
 
     return market[:10], money
