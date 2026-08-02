@@ -21,10 +21,15 @@ USE_BC_MACRO = os.environ.get("USE_BC_MACRO", "0") == "1"
 def _v4_agent(obs):
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("agent_v4", ROOT / "agent_v4.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.agent(obs)
+    # Prefer incremental v5 when present; fall back to v4.
+    for name in ("agent_v5.py", "agent_v4.py"):
+        path = ROOT / name
+        if path.exists():
+            spec = importlib.util.spec_from_file_location(path.stem, path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.agent(obs)
+    raise FileNotFoundError("no agent_v5/agent_v4")
 
 
 def _predict_macro(obs) -> str:
