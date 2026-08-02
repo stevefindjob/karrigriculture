@@ -74,6 +74,16 @@ def param_grid(mode: str):
             "hire_late": [12, 13, 14],
             "land1_money": [1000, 1100, 1300],
         }
+    if mode == "land-stock":
+        # compact ~24: land timing × max_land × livestock offset × hire/berry
+        return {
+            "land1_day": [7, 8],
+            "land2_day": [9, 10],
+            "max_land": [3, 4],
+            "cow_offset": [-1, 0, 1],
+            "hire_late": [11, 12],
+            "berry_late": [38, 42],
+        }
     if mode == "full":
         return {
             "cow_mid": [5, 6, 7],
@@ -100,7 +110,7 @@ def iter_cfgs(grid: dict):
 def main():
     ap = argparse.ArgumentParser(description="Sweep agent_v5 CFG")
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
-    ap.add_argument("--mode", choices=["quick", "berry-hire", "full"], default="berry-hire")
+    ap.add_argument("--mode", choices=["quick", "berry-hire", "full", "land-stock"], default="berry-hire")
     ap.add_argument("--quick", action="store_true", help="alias for --mode quick")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--out", type=Path, default=None)
@@ -159,6 +169,44 @@ def main():
                     "land1_money": land1_money,
                 })
         # dedupe
+        uniq, seen = [], set()
+        for c in cfgs:
+            key = tuple(sorted(c.items()))
+            if key not in seen:
+                seen.add(key)
+                uniq.append(c)
+        cfgs = uniq
+
+    # land-stock full product is 2*2*2*3*2*2 = 96; compact ~24
+    if args.mode == "land-stock" and args.limit is None:
+        cfgs = []
+        for land1_day, land2_day, max_land in itertools.product([7, 8], [9, 10], [3, 4]):
+            cfgs.append({
+                "land1_day": land1_day,
+                "land2_day": land2_day,
+                "max_land": max_land,
+                "hire_late": 12,
+                "berry_late": 42,
+                "cow_offset": 0,
+            })
+        for cow_offset, hire_late, berry_late in itertools.product([-1, 0, 1], [11, 12], [38, 42]):
+            cfgs.append({
+                "land1_day": 8,
+                "land2_day": 9,
+                "max_land": 4,
+                "hire_late": hire_late,
+                "berry_late": berry_late,
+                "cow_offset": cow_offset,
+            })
+        for cow_offset, hire_late in itertools.product([0, 1], [11, 12]):
+            cfgs.append({
+                "land1_day": 7,
+                "land2_day": 10,
+                "max_land": 3,
+                "hire_late": hire_late,
+                "berry_late": 42,
+                "cow_offset": cow_offset,
+            })
         uniq, seen = [], set()
         for c in cfgs:
             key = tuple(sorted(c.items()))
