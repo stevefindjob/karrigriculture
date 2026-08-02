@@ -1,0 +1,27 @@
+{
+  "tag": "baseline",
+  "cfg": {
+    "cow_mid": 6,
+    "cow_late": 8,
+    "cow_late_day": 12,
+    "land2_day": 9,
+    "land2_money": 2100,
+    "land3_day": 11,
+    "land3_money": 4500,
+    "berry_d8": 8,
+    "berry_d10": 20,
+    "berry_d12": 38,
+    "berry_late": 48
+  },
+  "stats": {
+    "mean": 87839.66666666667,
+    "median": 87527.0,
+    "min": 78470.0,
+    "max": 97522.0,
+    "moneys": [
+      97522.0,
+      78470.0,
+      87527.0
+    ]
+  }
+}
