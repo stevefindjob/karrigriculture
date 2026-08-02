@@ -27,12 +27,16 @@ CFG = {
     "berry_d10": 20,
     "berry_d12": 38,
     "berry_late": 38,      # land-stock best
-    "max_sell_orders": 5,
+    "max_sell_orders": 4,  # midcash sweep best
     "melon_mid_cap": 10,
     # Mid-game cash: when bank < cash_crisis on days 4-14, drip fruit sooner
     "sell_fruit_mult": 0.4,
     "sell_drip_mult": 0.6,
     "cash_crisis": 250,
+    "needy_fruit_thr": 0.32,
+    "needy_drip_n": 4,
+    "berry_buy_cap": 12,
+    "berry_buy_cap_tight": 4,  # midcash sweep best
 }
 
 SEED_COST = {"WHEAT": 10, "CARROT": 20, "TOMATO": 50, "STRAWBERRY": 100, "MELON": 80}
@@ -201,6 +205,7 @@ def agent(obs):
     # ---------- SELL (cap SKUs so hire/land keep market slots) ----------
     cash_crisis = float(CFG.get("cash_crisis", 250))
     needy = money < cash_crisis and 4 <= day <= 14
+    early_open = day <= 3
     for item, qty in list(shed.items()):
         if qty <= 0 or item in ("GOOSE", "COW", "SHEEP"):
             continue
@@ -221,11 +226,18 @@ def agent(obs):
             sells.append(["SELL", item, qty])
             continue
         if item in ("MELON", "STRAWBERRY"):
-            # When cash-starved, drip more fruit even at weaker prices
-            thr = 0.32 if needy else float(CFG.get("sell_fruit_mult", 0.4))
+            needy_thr = float(CFG.get("needy_fruit_thr", 0.32))
+            drip_n = int(CFG.get("needy_drip_n", 4))
+            thr = needy_thr if needy else float(CFG.get("sell_fruit_mult", 0.4))
             drip = 0.5 if needy else float(CFG.get("sell_drip_mult", 0.6))
+            # Early melon harvest: sell sooner so d5 bank is not empty
+            if item == "MELON" and early_open:
+                thr = min(thr, 0.28)
+                if qty > 4:
+                    sells.append(["SELL", "MELON", qty if p >= int(b * drip) else min(drip_n, qty)])
+                    continue
             if p >= int(b * thr) or day >= 25 or qty > (6 if needy else 8):
-                sell_n = qty if day >= 25 or p >= int(b * drip) else min(4 if needy else 3, qty)
+                sell_n = qty if day >= 25 or p >= int(b * drip) else min(drip_n if needy else 3, qty)
                 sells.append(["SELL", item, sell_n])
         elif p >= max(2, int(b * 0.3)) or qty > 15 or day >= 25:
             sells.append(["SELL", item, qty])
@@ -319,13 +331,17 @@ def agent(obs):
             want_b = CFG["berry_late"]
         have_b = berries + seeds.get("STRAWBERRY", 0)
         if have_b < want_b and money >= 100 and len(empty) > 0 and len(market) < 10:
-            n = min(want_b - have_b, 12, int(money // 100))
+            # Throttle berry buys before first land when cash is below land gate
+            buy_cap = int(CFG.get("berry_buy_cap", 12))
+            if unlocked < 2 and day < CFG["land1_day"] + 1 and money < CFG["land1_money"]:
+                buy_cap = int(CFG.get("berry_buy_cap_tight", 5))
+            n = min(want_b - have_b, buy_cap, int(money // 100))
             if n > 0:
                 market.append(["BUY_SEED", "STRAWBERRY", n])
                 money -= 100 * n
                 seeds["STRAWBERRY"] = seeds.get("STRAWBERRY", 0) + n
 
-        if backlog == 0:
+        if backlog == 0 and hour <= 12:
             # Top-replay livestock ramp (day0 open stays 4 cows).
             if day < 5:
                 want_cows, want_sheep = 4, 1
@@ -337,12 +353,21 @@ def agent(obs):
                 want_cows, want_sheep = 8, 6
             want_cows += int(CFG.get("cow_offset", 0))
             want_sheep += int(CFG.get("sheep_offset", 0))
-            if cows_board < want_cows and money >= 500 and len(empty) + len(empty_pasture) > 1 and len(market) < 10:
+            held_c = sum(int(inv.get("COW", 0)) for inv in private.get("inventories", []))
+            held_s = sum(int(inv.get("SHEEP", 0)) for inv in private.get("inventories", []))
+            total_c = cows_board + cows_shed + held_c
+            total_s = sheep_board + sheep_shed + held_s
+            # Keep leftover hire budget so buying a cow doesn't zero the roster
+            hire_slack = sum(FIB[min(i, len(FIB) - 1)] for i in range(hires_today, target_hands)) + 15
+            if total_c < want_cows and money >= 500 + hire_slack and len(empty) + len(empty_pasture) > 1 and len(market) < 10:
                 market.append(["BUY_ANIMAL", "COW", 1])
                 money -= 400
-            if sheep_board < want_sheep and money >= 600 and len(empty) + len(empty_pasture) > 1 and len(market) < 10:
+                cows_shed += 1
+                total_c += 1
+            if total_s < want_sheep and money >= 600 + hire_slack and len(empty) + len(empty_pasture) > 1 and len(market) < 10:
                 market.append(["BUY_ANIMAL", "SHEEP", 1])
                 money -= 500
+                sheep_shed += 1
 
         melon_cap = int(CFG.get("melon_mid_cap", 10))
         if day <= 12 and melons + seeds.get("MELON", 0) < melon_cap and money >= 160 and len(market) < 10:

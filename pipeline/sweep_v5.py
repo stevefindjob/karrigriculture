@@ -84,6 +84,20 @@ def param_grid(mode: str):
             "hire_late": [11, 12],
             "berry_late": [38, 42],
         }
+    if mode == "midcash":
+        return {
+            "cash_crisis": [150, 250, 400],
+            "needy_fruit_thr": [0.28, 0.32, 0.36],
+            "needy_drip_n": [3, 4, 5],
+            "max_sell_orders": [4, 5, 6],
+            "berry_buy_cap_tight": [4, 5, 6],
+        }
+    if mode == "late-curve":
+        return {
+            "berry_late": [36, 38, 42],
+            "hire_late": [11, 12],
+            "max_land": [3, 4],
+        }
     if mode == "full":
         return {
             "cow_mid": [5, 6, 7],
@@ -110,7 +124,7 @@ def iter_cfgs(grid: dict):
 def main():
     ap = argparse.ArgumentParser(description="Sweep agent_v5 CFG")
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
-    ap.add_argument("--mode", choices=["quick", "berry-hire", "full", "land-stock"], default="berry-hire")
+    ap.add_argument("--mode", choices=["quick", "berry-hire", "full", "land-stock", "midcash", "late-curve"], default="berry-hire")
     ap.add_argument("--quick", action="store_true", help="alias for --mode quick")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--out", type=Path, default=None)
@@ -214,6 +228,39 @@ def main():
                 seen.add(key)
                 uniq.append(c)
         cfgs = uniq
+
+    # midcash full product 3*3*3*3*3 = 243; compact ~36
+    if args.mode == "midcash" and args.limit is None:
+        cfgs = []
+        for cash_crisis, needy_fruit_thr, needy_drip_n in itertools.product(
+            [150, 250, 400], [0.28, 0.32, 0.36], [3, 4, 5]
+        ):
+            cfgs.append({
+                "cash_crisis": cash_crisis,
+                "needy_fruit_thr": needy_fruit_thr,
+                "needy_drip_n": needy_drip_n,
+                "max_sell_orders": 5,
+                "berry_buy_cap_tight": 5,
+            })
+        for max_sell_orders, berry_buy_cap_tight in itertools.product([4, 5, 6], [4, 5, 6]):
+            cfgs.append({
+                "cash_crisis": 250,
+                "needy_fruit_thr": 0.32,
+                "needy_drip_n": 4,
+                "max_sell_orders": max_sell_orders,
+                "berry_buy_cap_tight": berry_buy_cap_tight,
+            })
+        uniq, seen = [], set()
+        for c in cfgs:
+            key = tuple(sorted(c.items()))
+            if key not in seen:
+                seen.add(key)
+                uniq.append(c)
+        cfgs = uniq
+
+    # late-curve is small: 3*2*2 = 12
+    if args.mode == "late-curve" and args.limit is None:
+        cfgs = list(iter_cfgs(param_grid("late-curve")))
 
     print(f"mode={args.mode} configs={len(cfgs)} seeds={args.seeds}")
     args.out.parent.mkdir(parents=True, exist_ok=True)

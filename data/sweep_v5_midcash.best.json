@@ -1,0 +1,50 @@
+{
+  "tag": "cfg28",
+  "cfg": {
+    "cow_mid": 6,
+    "cow_late": 8,
+    "cow_late_day": 12,
+    "cow_offset": 0,
+    "sheep_mid": 4,
+    "sheep_late": 6,
+    "sheep_offset": 0,
+    "land1_day": 8,
+    "land1_money": 1100,
+    "land2_day": 9,
+    "land2_money": 2100,
+    "land3_day": 11,
+    "land3_money": 4500,
+    "max_land": 4,
+    "hire_early": 5,
+    "hire_mid_early": 7,
+    "hire_mid": 11,
+    "hire_late": 12,
+    "berry_d8": 4,
+    "berry_d10": 20,
+    "berry_d12": 38,
+    "berry_late": 38,
+    "max_sell_orders": 4,
+    "melon_mid_cap": 10,
+    "sell_fruit_mult": 0.4,
+    "sell_drip_mult": 0.6,
+    "cash_crisis": 250,
+    "needy_fruit_thr": 0.32,
+    "needy_drip_n": 4,
+    "berry_buy_cap": 12,
+    "berry_buy_cap_tight": 4
+  },
+  "stats": {
+    "mean": 104513.4,
+    "median": 103791.0,
+    "min": 99732.0,
+    "max": 111189.0,
+    "moneys": [
+      99732.0,
+      102864.0,
+      111189.0,
+      104991.0,
+      103791.0
+    ]
+  },
+  "baseline_mean": 103983.4
+}
