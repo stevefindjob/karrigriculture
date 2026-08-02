@@ -29,6 +29,10 @@ CFG = {
     "berry_late": 38,      # land-stock best
     "max_sell_orders": 5,
     "melon_mid_cap": 10,
+    # Mid-game cash: when bank < cash_crisis on days 4-14, drip fruit sooner
+    "sell_fruit_mult": 0.4,
+    "sell_drip_mult": 0.6,
+    "cash_crisis": 250,
 }
 
 SEED_COST = {"WHEAT": 10, "CARROT": 20, "TOMATO": 50, "STRAWBERRY": 100, "MELON": 80}
@@ -195,17 +199,21 @@ def agent(obs):
     sells = []
 
     # ---------- SELL (cap SKUs so hire/land keep market slots) ----------
+    cash_crisis = float(CFG.get("cash_crisis", 250))
+    needy = money < cash_crisis and 4 <= day <= 14
     for item, qty in list(shed.items()):
         if qty <= 0 or item in ("GOOSE", "COW", "SHEEP"):
             continue
         if item == "WHEAT":
-            qty -= max(12, n_animals * 2 + 4)
+            # Mid-game: free a bit of wheat inventory for cash without starving feed
+            reserve = max(10 if needy else 12, n_animals * 2 + 3)
+            qty -= reserve
             if qty <= 0:
                 continue
         p = prices.get(item, BASE.get(item, 1))
         b = BASE.get(item, 50)
         if item == "FERTILIZER":
-            keep = 4 if (melons + berries) > 0 and day < 22 else 0
+            keep = 2 if needy else (4 if (melons + berries) > 0 and day < 22 else 0)
             if qty > keep:
                 sells.append(["SELL", "FERTILIZER", qty - keep])
             continue
@@ -213,8 +221,11 @@ def agent(obs):
             sells.append(["SELL", item, qty])
             continue
         if item in ("MELON", "STRAWBERRY"):
-            if p >= int(b * 0.4) or day >= 25 or qty > 8:
-                sell_n = qty if day >= 25 or p >= int(b * 0.6) else min(3, qty)
+            # When cash-starved, drip more fruit even at weaker prices
+            thr = 0.32 if needy else float(CFG.get("sell_fruit_mult", 0.4))
+            drip = 0.5 if needy else float(CFG.get("sell_drip_mult", 0.6))
+            if p >= int(b * thr) or day >= 25 or qty > (6 if needy else 8):
+                sell_n = qty if day >= 25 or p >= int(b * drip) else min(4 if needy else 3, qty)
                 sells.append(["SELL", item, sell_n])
         elif p >= max(2, int(b * 0.3)) or qty > 15 or day >= 25:
             sells.append(["SELL", item, qty])
