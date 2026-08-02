@@ -1,0 +1,8 @@
+# Training / pipeline dependencies
+numpy>=1.24
+torch>=2.1
+kaggle>=1.6
+# On Windows, prefer: pip install kaggle-environments --no-deps
+# then install gymnasium pettingzoo jsonschema Flask requests
+kaggle-environments>=1.14
+gymnasium>=0.29

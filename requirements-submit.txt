@@ -1,0 +1,3 @@
+# Lightweight deps for submitting rule/hybrid agents (no torch required if BC disabled)
+numpy>=1.24
+kaggle-environments>=1.14

@@ -1,7 +1,15 @@
 venv/
+.venv/
 __pycache__/
 *.pyc
 .pytest_cache/
 *.egg-info/
 .DS_Store
 .env
+data/replays/
+data/datasets/
+data/checkpoints/
+data/crawl_index.sqlite
+data/_submit_staging/
+*.pt
+*.pth
