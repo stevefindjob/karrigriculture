@@ -3,6 +3,21 @@ from __future__ import annotations
 
 from collections import deque
 
+# Sweepable knobs (pipeline/sweep_v5.py mutates this dict).
+CFG = {
+    "cow_mid": 6,          # want cows after day>=8 and before cow_late_day
+    "cow_late": 8,         # want cows after cow_late_day
+    "cow_late_day": 12,
+    "land2_day": 9,        # earliest day for 2nd land
+    "land2_money": 2100,
+    "land3_day": 11,       # earliest day for 3rd land
+    "land3_money": 4500,
+    "berry_d8": 8,
+    "berry_d10": 20,
+    "berry_d12": 38,
+    "berry_late": 48,
+}
+
 SEED_COST = {"WHEAT": 10, "CARROT": 20, "TOMATO": 50, "STRAWBERRY": 100, "MELON": 80}
 FIRST_YIELD = {"WHEAT": 2, "CARROT": 2, "TOMATO": 8, "STRAWBERRY": 10, "MELON": 10}
 MAX_YIELD_DAY = {"WHEAT": 4, "CARROT": 3, "MELON": 12}
@@ -243,15 +258,15 @@ def agent(obs):
     # ---------- Strawberry wall + livestock (no buy while shed backlog) ----------
     backlog = cows_shed + sheep_shed
     if 5 <= day <= 22:
-        # top: ~10 berries by d8, ~38 by d12, ~47 by d15
+        # top / CFG berry wall
         if day < 8:
-            want_b = 8
+            want_b = CFG["berry_d8"]
         elif day < 10:
-            want_b = 20
+            want_b = CFG["berry_d10"]
         elif day < 12:
-            want_b = 38
+            want_b = CFG["berry_d12"]
         else:
-            want_b = 48
+            want_b = CFG["berry_late"]
         have_b = berries + seeds.get("STRAWBERRY", 0)
         if have_b < want_b and money >= 100 and len(empty) > 0 and len(market) < 10:
             n = min(want_b - have_b, 12, int(money // 100))
@@ -261,8 +276,13 @@ def agent(obs):
                 seeds["STRAWBERRY"] = seeds.get("STRAWBERRY", 0) + n
 
         if backlog == 0:
-            # Top median: cow6 ~d9, cow8 ~d12
-            want_cows = 4 if day < 8 else (6 if day < 12 else 8)
+            # Top median: cow6 ~d9, cow8 ~d12 (overridable via CFG)
+            if day < 8:
+                want_cows = 4
+            elif day < CFG["cow_late_day"]:
+                want_cows = CFG["cow_mid"]
+            else:
+                want_cows = CFG["cow_late"]
             want_sheep = 0 if day < 8 else (4 if day < 10 else (6 if day < 14 else 8))
             if cows_board < want_cows and money >= 500 and len(empty) + len(empty_pasture) > 1 and len(market) < 10:
                 market.append(["BUY_ANIMAL", "COW", 1])
@@ -278,16 +298,16 @@ def agent(obs):
                 money -= 80 * n
                 seeds["MELON"] = seeds.get("MELON", 0) + n
 
-    # Land: top median unlock2 ~d9, unlock3 ~d11
+    # Land: CFG-tunable earliest days / cash gates
     if unlocked == 1 and day >= 8 and money >= 1100 and len(market) < 10:
         if len(empty) <= 8 or money >= 1800 or berries + seeds.get("STRAWBERRY", 0) >= 5:
             market.append(["BUY_LAND"])
             money -= 1000
-    if unlocked == 2 and day >= 9 and money >= 2100 and len(market) < 10:
+    if unlocked == 2 and day >= CFG["land2_day"] and money >= CFG["land2_money"] and len(market) < 10:
         if len(empty) <= 10 or berries >= 12 or money >= 3000:
             market.append(["BUY_LAND"])
             money -= 2000
-    if unlocked == 3 and day >= 11 and money >= 4500 and len(market) < 10:
+    if unlocked == 3 and day >= CFG["land3_day"] and money >= CFG["land3_money"] and len(market) < 10:
         market.append(["BUY_LAND"])
         money -= 4000
 
