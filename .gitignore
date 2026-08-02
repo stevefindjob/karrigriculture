@@ -13,3 +13,7 @@ data/crawl_index.sqlite
 data/_submit_staging/
 *.pt
 *.pth
+
+data/_kaggle_meta/
+data/submission.tar.gz
+data/_submit_staging/
