@@ -5,17 +5,25 @@ from collections import deque
 
 # Sweepable knobs (pipeline/sweep_v5.py mutates this dict).
 CFG = {
-    "cow_mid": 6,          # want cows after day>=8 and before cow_late_day
-    "cow_late": 8,         # want cows after cow_late_day
+    "cow_mid": 6,
+    "cow_late": 8,
     "cow_late_day": 12,
-    "land2_day": 9,        # earliest day for 2nd land
+    "sheep_mid": 4,        # day 8-9
+    "sheep_late": 6,       # day 10-13; then 8 after day 14
+    "land1_day": 8,
+    "land1_money": 1100,
+    "land2_day": 9,
     "land2_money": 2100,
-    "land3_day": 11,       # earliest day for 3rd land
+    "land3_day": 11,
     "land3_money": 4500,
-    "berry_d8": 8,
+    "hire_early": 5,       # sweep berry-hire best
+    "hire_mid": 11,        # day < 11
+    "hire_late": 13,
+    "berry_d8": 4,         # sweep: slower early berry wall
     "berry_d10": 20,
     "berry_d12": 38,
     "berry_late": 48,
+    "max_sell_orders": 4,
 }
 
 SEED_COST = {"WHEAT": 10, "CARROT": 20, "TOMATO": 50, "STRAWBERRY": 100, "MELON": 80}
@@ -100,7 +108,7 @@ def scan(tiles, day):
                     animal_counts[a] = animal_counts.get(a, 0) + 1
                     if not t.get("fed_today", False):
                         unfed.append(pos)
-                        dying.append(pos)
+                        # do NOT put animals in dying — that steals farm water pathing
                     elif not t.get("cared_today", False):
                         uncared.append(pos)
                     if t.get("yield_units", 0) > 0:
@@ -114,7 +122,6 @@ def scan(tiles, day):
                 animal_counts[t["animal"]] = animal_counts.get(t["animal"], 0) + 1
                 if not t.get("fed_today", False):
                     unfed.append(pos)
-                    dying.append(pos)
                 elif not t.get("cared_today", False):
                     uncared.append(pos)
                 if t.get("yield_units", 0) > 0:
@@ -180,8 +187,9 @@ def agent(obs):
     wheat_n = counts.get("WHEAT", 0)
     n_plants = sum(counts.values())
     market = []
+    sells = []
 
-    # ---------- SELL ----------
+    # ---------- SELL (cap SKUs so hire/land keep market slots) ----------
     for item, qty in list(shed.items()):
         if qty <= 0 or item in ("GOOSE", "COW", "SHEEP"):
             continue
@@ -194,25 +202,44 @@ def agent(obs):
         if item == "FERTILIZER":
             keep = 4 if (melons + berries) > 0 and day < 22 else 0
             if qty > keep:
-                market.append(["SELL", "FERTILIZER", qty - keep])
+                sells.append(["SELL", "FERTILIZER", qty - keep])
             continue
         if item in ("MILK", "WOOL"):
-            market.append(["SELL", item, qty])
+            sells.append(["SELL", item, qty])
             continue
         if item in ("MELON", "STRAWBERRY"):
             if p >= int(b * 0.4) or day >= 25 or qty > 8:
                 sell_n = qty if day >= 25 or p >= int(b * 0.6) else min(3, qty)
-                market.append(["SELL", item, sell_n])
+                sells.append(["SELL", item, sell_n])
         elif p >= max(2, int(b * 0.3)) or qty > 15 or day >= 25:
-            market.append(["SELL", item, qty])
+            sells.append(["SELL", item, qty])
+    market.extend(sells[: int(CFG.get("max_sell_orders", 4))])
 
-    # ---------- HIRE (top: 6 early, 11-13 later) ----------
+    backlog = cows_shed + sheep_shed
+
+    # ---------- LAND before hire/berry so cash gates are meaningful ----------
+    if unlocked == 1 and day >= CFG["land1_day"] and money >= CFG["land1_money"] and len(market) < 10:
+        if len(empty) <= 8 or money >= 1800 or berries + seeds.get("STRAWBERRY", 0) >= 5:
+            market.append(["BUY_LAND"])
+            money -= 1000
+            unlocked += 1
+    if unlocked == 2 and day >= CFG["land2_day"] and money >= CFG["land2_money"] and len(market) < 10:
+        if len(empty) <= 10 or berries >= 12 or money >= 3000:
+            market.append(["BUY_LAND"])
+            money -= 2000
+            unlocked += 1
+    if unlocked == 3 and day >= CFG["land3_day"] and money >= CFG["land3_money"] and len(market) < 10:
+        market.append(["BUY_LAND"])
+        money -= 4000
+        unlocked += 1
+
+    # ---------- HIRE ----------
     if day < 9:
-        target_hands = 6
+        target_hands = CFG["hire_early"]
     elif day < 11:
-        target_hands = 11
+        target_hands = CFG["hire_mid"]
     else:
-        target_hands = 13
+        target_hands = CFG["hire_late"]
     while hires_today < target_hands and len(market) < 7:
         cost = FIB[min(hires_today, len(FIB) - 1)]
         if money < cost + 15:
@@ -221,7 +248,7 @@ def agent(obs):
         money -= cost
         hires_today += 1
 
-    # ---------- DAY0 opening buy (align top t0/t1) ----------
+    # ---------- DAY0 opening buy ----------
     if day == 0 and hour <= 2:
         if seeds.get("MELON", 0) < 9 and money >= 80 and len(market) < 10:
             n = min(9 - seeds.get("MELON", 0), int(money // 80))
@@ -235,7 +262,6 @@ def agent(obs):
                 market.append(["BUY_SEED", "WHEAT", n])
                 money -= 10 * n
                 seeds["WHEAT"] = seeds.get("WHEAT", 0) + n
-        # buy 4 cows once
         have_cows = cows_board + cows_shed
         for inv in private.get("inventories", []):
             have_cows += int(inv.get("COW", 0))
@@ -245,6 +271,7 @@ def agent(obs):
                 market.append(["BUY_ANIMAL", "COW", n])
                 money -= 400 * n
                 cows_shed += n
+                backlog = cows_shed + sheep_shed
 
     # wheat feed product
     need_wheat = max(n_animals + 4, 12 if day == 0 else n_animals + 2)
@@ -255,10 +282,8 @@ def agent(obs):
             market.append(["BUY_PRODUCT", "WHEAT", buy_n])
             money -= wp * buy_n
 
-    # ---------- Strawberry wall + livestock (no buy while shed backlog) ----------
-    backlog = cows_shed + sheep_shed
+    # ---------- Strawberry wall + livestock (after land) ----------
     if 5 <= day <= 22:
-        # top / CFG berry wall
         if day < 8:
             want_b = CFG["berry_d8"]
         elif day < 10:
@@ -276,14 +301,20 @@ def agent(obs):
                 seeds["STRAWBERRY"] = seeds.get("STRAWBERRY", 0) + n
 
         if backlog == 0:
-            # Top median: cow6 ~d9, cow8 ~d12 (overridable via CFG)
             if day < 8:
                 want_cows = 4
             elif day < CFG["cow_late_day"]:
                 want_cows = CFG["cow_mid"]
             else:
                 want_cows = CFG["cow_late"]
-            want_sheep = 0 if day < 8 else (4 if day < 10 else (6 if day < 14 else 8))
+            if day < 8:
+                want_sheep = 0
+            elif day < 10:
+                want_sheep = CFG["sheep_mid"]
+            elif day < 14:
+                want_sheep = CFG["sheep_late"]
+            else:
+                want_sheep = 8
             if cows_board < want_cows and money >= 500 and len(empty) + len(empty_pasture) > 1 and len(market) < 10:
                 market.append(["BUY_ANIMAL", "COW", 1])
                 money -= 400
@@ -297,19 +328,6 @@ def agent(obs):
                 market.append(["BUY_SEED", "MELON", n])
                 money -= 80 * n
                 seeds["MELON"] = seeds.get("MELON", 0) + n
-
-    # Land: CFG-tunable earliest days / cash gates
-    if unlocked == 1 and day >= 8 and money >= 1100 and len(market) < 10:
-        if len(empty) <= 8 or money >= 1800 or berries + seeds.get("STRAWBERRY", 0) >= 5:
-            market.append(["BUY_LAND"])
-            money -= 1000
-    if unlocked == 2 and day >= CFG["land2_day"] and money >= CFG["land2_money"] and len(market) < 10:
-        if len(empty) <= 10 or berries >= 12 or money >= 3000:
-            market.append(["BUY_LAND"])
-            money -= 2000
-    if unlocked == 3 and day >= CFG["land3_day"] and money >= CFG["land3_money"] and len(market) < 10:
-        market.append(["BUY_LAND"])
-        money -= 4000
 
     if seeds.get("WHEAT", 0) < 3 and money > 60 and day < 24 and len(market) < 10:
         n = min(4, max(1, int(money // 10) // 3))
@@ -487,7 +505,11 @@ def agent(obs):
                 continue
 
         # ===== Farm workers: plant / water / harvest plants =====
-        plant_first = (day == 0 and n_plants < 18) or (day <= 2 and (melons < 8 or wheat_n < 8))
+        plant_first = (
+            ((day == 0 and n_plants < 18) or (day <= 2 and (melons < 8 or wheat_n < 8)))
+            and backlog == 0
+            and not holding_animal
+        )
 
         if tile is None and hour <= 21 and (not is_live or plant_first):
             for c in plant_order:
