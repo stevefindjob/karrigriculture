@@ -1,0 +1,14 @@
+---
+description: Every Kaggriculture chat — sync local meta opponent via kagglefarm-opponent-train skill
+alwaysApply: true
+---
+
+# Kaggriculture opponent sync
+
+At the start of work in this repo, and whenever the user brings replays / distill / agent improvements:
+
+1. Read and follow `.cursor/skills/kagglefarm-opponent-train/SKILL.md`
+2. Keep `agents/opponent_meta.py` + `data/opponent_cadence.json` at least as strong as the latest distilled meta cadence
+3. Dual-track eval: `starter` gate for submit; `--opponent agents/opponent_meta.py` for meta regression
+
+Do not silently optimize only against builtin `starter`.
