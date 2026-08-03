@@ -1,0 +1,70 @@
+{
+  "synced_at": "2026-08-03T09:38:40+08:00",
+  "source_episodes": [
+    "89547372",
+    "89547921"
+  ],
+  "notes": "Initial meta opponent from senkin13 \u2194 syouya tobita ceiling-gap plan | merged 89547372 | merged 89547921",
+  "open": {
+    "cows": 3,
+    "sheep": 1,
+    "melon_seeds": 10,
+    "wheat_seeds": 12
+  },
+  "targets": {
+    "max_land": 3,
+    "d8": {
+      "L": 2,
+      "C": 5,
+      "S": 2,
+      "B": 6,
+      "cash_min": 800.0,
+      "M": 11
+    },
+    "d10": {
+      "L": 3,
+      "C": 8,
+      "S": 6,
+      "B": 17,
+      "cash_min": 1000.0,
+      "M": 11
+    },
+    "d15": {
+      "L": 3,
+      "C": 8,
+      "S": 6,
+      "B": 40,
+      "cash_min": 22342.0,
+      "M": 8
+    }
+  },
+  "sell_targets": {
+    "WHEAT": 855,
+    "STRAWBERRY": 309,
+    "WOOL": 190,
+    "MELON": 123,
+    "FERTILIZER": 271,
+    "MILK": 235
+  },
+  "cfg_overrides": {
+    "max_land": 3,
+    "land1_day": 7,
+    "land1_money": 1000,
+    "land2_day": 10,
+    "land2_money": 2000,
+    "land3_day": 99,
+    "land3_money": 4500,
+    "berry_d8": 10,
+    "berry_d10": 22,
+    "berry_d12": 38,
+    "berry_late": 40,
+    "hire_early": 5,
+    "hire_mid_early": 7,
+    "hire_mid": 11,
+    "hire_late": 12,
+    "max_sell_orders": 6,
+    "melon_mid_cap": 10,
+    "sheep_offset": 0,
+    "cow_offset": 0
+  }
+}
